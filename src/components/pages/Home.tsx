@@ -1,15 +1,14 @@
 import { motion, useReducedMotion } from 'framer-motion'
+import { Link } from 'react-router-dom'
 import ProjectCard from '@/components/page-components/ProjectCard'
 import { projectData } from '@/data/projects'
 import { Button } from '@/components/ui/button'
-import { Link } from 'react-router-dom'
 
 export default function Home() {
   const name = 'Manuel Aguirre'
   const reduceMotion = useReducedMotion()
-  const featuredProjects = projectData.filter(project =>
-    project.blogSlug === 'gorilla-ai' || project.blogSlug === 'dragon-ballz'
-  )
+  const featuredProjects = projectData.filter(project => project.blogSlug === 'gorilla-ai' || project.blogSlug === 'dragon-ballz')
+
   return (
     <>
       <section aria-labelledby="home-heading" className="relative w-full overflow-hidden">

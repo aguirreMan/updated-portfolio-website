@@ -11,6 +11,7 @@ interface FormFields {
   message: string
 }
 
+
 export default function Contact() {
   const [formSubmit, setFormSubmit] = useState(false)
   const [submitting, setSubmitting] = useState(false)
@@ -48,8 +49,6 @@ export default function Contact() {
 
     setErrorForm(null)
     setSubmitting(true)
-
-
 
     try {
       const response = await fetch('/', {
