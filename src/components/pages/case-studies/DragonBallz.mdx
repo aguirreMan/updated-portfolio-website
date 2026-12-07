@@ -2,85 +2,213 @@ import CaseStudyHeader from '@/components/case-study/CaseStudyHeader'
 import CaseStudySection from '@/components/case-study/CaseStudySection'
 
 <CaseStudyHeader
-  projectType="Frontend Challenge"
+  projectType="Frontend Engineering"
   title="Dragon Ball Z"
-  summary="A frontend challenge involving visualizing complex data and bringing the dragon ball z universe to life"
+  summary="An interactive application combining high-precision numerical processing, dynamic data visualization, probabilistic battle simulations, and motion-driven interfaces to bring the Dragon Ball Z universe to life."
   stack={[
     'React',
     'TypeScript',
-    'React Router',
     'Tailwind CSS',
-    'radix-ui',
-    'framer-motion',
-    'Netlify',
+    'Radix UI',
+    'Framer Motion',
   ]}
   githubLink="https://github.com/aguirreMan/dragonball-z-react-application"
   liveLink="https://relaxed-meerkat-4ede1d.netlify.app/"
 />
 
 
+
 <CaseStudySection
-  id="visualization"
-  title="Visualizing Power Levels"
-  date="updated September 27, 2026"
+  id="understanding-data"
+  title="Understanding the Data"
+  date="Updated December 7, 2026"
 >
 
-Character power levels seem easy to visualize until the underlying data spans several orders of magnitude. The Dragon Ball API includes values ranging from the low thousands to 
-numbers beyond JavaScript's safe integer range, along with unknown and googolplex-scale values.
+The application consumes the Dragon Ball API, which provides character profiles, 
+planets, affiliations, power levels, and transformations. While the API provides 
+the foundation for the application, its data representation introduces several 
+challenges when building an interactive user experience.
 
-A traditional linear progress bar quickly became meaningless because almost every character appeared as 0% compared to the strongest fighters.
+The following abbreviated API response illustrates the structure of a character 
+profile and its associated data.
 
-To solve this, I parsed power levels into BigInt values and applied logarithmic scaling so the visualization remained useful across the entire roster. 
-Supporting utilities also handled unknown and malformed values gracefully, allowing the UI to remain consistent regardless of the API response.
+```json
+{
+  "id": 1,
+  "name": "Goku",
+  "ki": "60.000.000",
+  "maxKi": "90 Septillion",
+  "race": "Saiyan",
+  "affiliation": "Z Fighter",
+  "originPlanet": {
+    "id": 2,
+    "name": "Tierra",
+    "isDestroyed": false
+  },
+  "transformations": [
+    {
+      "id": 1,
+      "name": "Goku SSJ",
+      "ki": "3 Billion"
+    },
+    {
+      "id": 44,
+      "name": "Goku Ultra Instinc",
+      "ki": "90 Septillion"
+    }
+  ]
+}
+```
+
+Power levels are returned as strings using different numerical conventions. 
+Goku's base power is represented as `60.000.000`, using periods as thousands 
+separators rather than the commas commonly used in US English formatting. 
+His maximum power, however, is represented as `90 Septillion`, using a named 
+numerical magnitude.
+
+Across the roster, power levels introduce additional variations, including 
+decimal values, unknown values, and magnitudes that extend beyond JavaScript's 
+safe integer range.
+
+While these representations can be displayed directly, they are not suitable 
+for numerical comparisons or calculations without further processing. The 
+application therefore needed a consistent numerical representation that could 
+support character comparisons, transformation rankings, power visualizations, 
+and probabilistic battle simulations.
+
 </CaseStudySection>
+
 
 <CaseStudySection
   id="power-level-data"
-  title="Normalizing power level data"
-  date="Updated September 27, 2026"
+  title="Normalizing Power Level Data"
+  date="Updated December 7, 2026"
 >
-The API doesn't return power levels as consistent numeric values. Instead, values can arrive as strings such as 19.84 Octillion, 
-include commas or inconsistent formatting, or represent unknown and googolplex-scale power levels. Before those values could be sorted, compared, or visualized, 
-I needed a consistent numeric representation the rest of the application could work with.
 
-I created parsing utilities that normalize the API values into BigInt, map named magnitudes such as million through octillion to their numeric equivalents, and handle decimal 
-values without relying on floating-point arithmetic. Unknown or unsupported values return null, allowing the UI to handle them explicitly rather than treating them as 
-valid power levels.
+To establish a consistent numerical representation, I chose BigInt rather 
+than JavaScript's Number type. This allows the application to preserve 
+integer precision when comparing and calculating power levels that exceed 
+JavaScript's safe integer range.
 
-```ts 
-function parseDecimalsBigInt(numberString: string, multiplier: bigint): bigint {
-    if (!numberString.includes('.')) {
-      return BigInt(numberString) * multiplier
-    }
+Named magnitudes are mapped to their corresponding BigInt multipliers. 
+Decimal values, however, require additional processing. Converting a value 
+such as `19.84 Octillion` through floating-point arithmetic could introduce 
+precision loss before the value is converted into a BigInt.
 
-    const [integerPart, fractionPart] = numberString.split('.')
-    const exponent = multiplier.toString().length - 1 
+To avoid this, I developed a utility that processes decimal values directly 
+as strings.
 
-    const paddedFraction = (fractionPart + '0'.repeat(exponent)).slice(0, exponent)
+```ts
+function parseDecimalsBigInt(
+  numberString: string,
+  multiplier: bigint
+): bigint {
+  if (!numberString.includes('.')) {
+    return BigInt(numberString) * multiplier
+  }
 
-    return BigInt((integerPart || '0') + paddedFraction)
+  const [integerPart, fractionPart] = numberString.split('.')
+  const exponent = multiplier.toString().length - 1
+
+  const paddedFraction = (
+    fractionPart + '0'.repeat(exponent)
+  ).slice(0, exponent)
+
+  return BigInt((integerPart || '0') + paddedFraction)
 }
-
-
 ```
+
+The function separates the integer and fractional portions, determines 
+the exponent of the magnitude multiplier, and pads the fractional digits 
+accordingly. The resulting string can then be converted directly into 
+a BigInt without intermediate floating-point arithmetic.
+
+Unknown and unsupported power levels are handled separately by the parsing 
+utilities, returning `null` rather than introducing invalid numerical 
+values into the application's calculations.
+
+</CaseStudySection>
+
+
+<CaseStudySection
+  id="numerical-boundaries"
+  title="Establishing Numerical Boundaries"
+  date="Updated December 7, 2026"
+>
+
+Although BigInt supports arbitrary-precision integers, it remains constrained 
+by JavaScript engine implementation limits and available memory.
+
+The Dragon Ball API includes power levels expressed in googolplex-scale 
+magnitudes. A googol is defined as 10¹⁰⁰, while a googolplex is 10 raised 
+to the power of a googol. Constructing its full integer representation 
+would exceed the BigInt implementation limits of JavaScript engines 
+such as V8.
+
+Supporting these values would require an alternative numerical representation 
+and additional complexity across the application's sorting, comparison, 
+visualization, and battle simulation utilities.
+
+I defined a supported set of numerical magnitudes using BigInt multipliers, 
+ranging from million through octillion.
+
+```ts
+const multipliers = {
+  million: 10n ** 6n,
+  billion: 10n ** 9n,
+  trillion: 10n ** 12n,
+  quadrillion: 10n ** 15n,
+  quintillion: 10n ** 18n,
+  sextillion: 10n ** 21n,
+  septillion: 10n ** 24n,
+  octillion: 10n ** 27n
+} as const satisfies Record<string, bigint>
+
+const multiplierEntries = Object.entries(multipliers)
+```
+
+Rather than introducing a separate numerical model for googolplex-scale 
+values, the parsing utility explicitly handles them alongside unknown 
+power levels.
+
+```ts
+if (
+  cleanString === 'unknown' ||
+  cleanString.includes('googolplex')
+) {
+  return null
+}
+```
+
+This guard prevents the parser from attempting to construct an unsupported 
+integer. Returning null allows consuming features to identify these values 
+as unavailable for numerical calculations rather than treating them as 
+legitimate power levels of zero.
+
+This trade-off keeps the numerical model consistent across the application 
+without introducing disproportionate complexity for exceptional values.
 
 </CaseStudySection>
 
 <CaseStudySection
   id="compare-transformations"
-  title="Comparing character transformations"
-  date="Updated September 27, 2026"
+  title="Comparing and Ranking Transformations"
+  date="Updated December 7, 2026"
 >
 
-Normalizing power levels also made the data useful beyond individual character profiles. The transformations page acts as a power ranking across the roster, but sorting the 
-API values directly wouldn't produce a meaningful order when values such as 500 Million, 2 Billion, and 19.84 Octillion are represented as strings.
+Normalizing power levels allowed the application to use character data 
+beyond individual profiles. The transformations page serves as a global 
+leaderboard, ranking character transformations by their power levels 
+across the dataset.
 
-Instead of creating separate parsing logic for the leaderboard, I reused the same parseKi utility before comparing transformations. 
-This allowed transformations to be ranked by their actual power rather than their string representation while keeping the interpretation of Ki consistent across the application.
+Rather than introducing feature-specific parsing logic, I reused the 
+existing parseKi utility to compare normalized BigInt values. This keeps 
+the interpretation of power levels consistent across the application.
 
-
-```ts 
-export function sortTransformationsByKI(transformations: Transformations[]): Transformations[] {
+```ts
+export function sortTransformationsByKI(
+  transformations: Transformations[]
+): Transformations[] {
   return [...transformations].sort((a, b) => {
     const kiA = parseKi(a.ki)
     const kiB = parseKi(b.ki)
@@ -91,34 +219,195 @@ export function sortTransformationsByKI(transformations: Transformations[]): Tra
     return 0
   })
 }
-
 ```
-The same normalized power-level data could now support ranking transformations, comparing forms on character profiles, and calculating visual power scales without each 
-feature needing its own interpretation of the API values.
+
+In addition to ranking transformations, the leaderboard establishes a 
+global reference value by identifying the highest supported power level 
+in the dataset.
+
+```tsx
+const maxKi = getMaxKi(data ?? [])
+const sortedTransformations = sortTransformationsByKI(data ?? [])
+```
+
+Each transformation card receives the same maximum power level, 
+establishing a consistent reference point for visual comparisons 
+across the leaderboard.
+
+```tsx
+{sortedTransformations.map((transformation) => (
+  <TransformationCard
+    key={transformation.id}
+    transformation={transformation}
+    maxKi={maxKi}
+  />
+))}
+```
+
+This separates the responsibility of ranking and establishing the 
+reference value from the individual components responsible for 
+presenting transformation data.
 
 </CaseStudySection>
+
+
 
 <CaseStudySection
-  id="reusable-power-visualizations"
-  title="Visualizing Power Across Different Contexts"
-  date="Updated September 27, 2026"
+  id="visualizing-relative-power"
+  title="Visualizing Relative Power"
+  date="Updated December 7, 2026"
 >
-Power levels appear throughout the application, but the comparison being represented isn't always the same. A character ranking may compare a fighter against the strongest 
-character in the roster, transformations can be measured relative to a character's strongest form, while post-fight results need to communicate the difference between two 
-selected fighters.
 
-Rather than coupling the progress bar to any one of those calculations, I kept CharacterPowerProgress focused only on rendering a percentage. 
-Each feature determines its own comparison and passes the resulting value into the same visual component.
+Ranking transformations establishes their numerical order, but does not 
+communicate the magnitude of the differences between them.
 
-```ts
+To visualize these differences, the strongest transformation in the 
+dataset establishes a reference value of 100%. Every other transformation 
+is measured relative to that value.
 
-<CharacterPowerProgress percentage={percentage} />
+Two approaches were considered: linear scaling and logarithmic scaling.
+
+### Linear Scaling
+
+Linear scaling calculates the proportional relationship between the 
+current power level and the maximum power level.
+
+```
+percentage = (currentKi / maxKi) × 100
 ```
 
-This allowed the application to maintain a consistent visual language for power while letting the meaning of that visualization change with the surrounding context.
+For example, Gogeta SSJB Evolved has a power level of 1.26 octillion, 
+while Goku Ultra Instinct has a power level of 90 septillion.
 
+```
+Gogeta = 1.26 × 10²⁷
+Goku   = 9 × 10²⁵
+
+Gogeta: (1.26 × 10²⁷ / 1.26 × 10²⁷) × 100 = 100%
+Goku:   (9 × 10²⁵ / 1.26 × 10²⁷) × 100 ≈ 7.14%
+```
+
+This representation accurately communicates that Gogeta has 14 times 
+Goku's power level.
+
+
+<figure className="my-8">
+  <img
+    src="/case-study/dragonball-z-content/transformations.png"
+    alt="Transformation leaderboard displaying relative power levels using linear scaling"
+    className="w-full h-auto rounded-lg"
+    loading="lazy"
+  />
+  <figcaption className="mt-3 text-center text-sm">
+    Transformation leaderboard using linear power scaling,
+    with Gogeta establishing the 100% reference value.
+  </figcaption>
+</figure>
+
+
+### Logarithmic Scaling
+
+Logarithmic scaling compresses large numerical ranges by transforming 
+the power levels before calculating their relative percentages.
+
+```
+percentage = (log10(currentKi) / log10(maxKi)) × 100
+```
+
+Using the same transformation power levels:
+
+```
+log10(Gogeta) ≈ 27.1004
+log10(Goku)   ≈ 25.9542
+
+Gogeta: (27.1004 / 27.1004) × 100 = 100%
+Goku:   (25.9542 / 27.1004) × 100 ≈ 95.77%
+```
+
+Although logarithmic scaling makes extreme numerical ranges easier 
+to visualize, it compresses the proportional differences between 
+transformations.
+
+Displaying Goku at approximately 95.77% and Gogeta at 100% could suggest 
+that their power levels are nearly equivalent, despite Gogeta having 
+14 times Goku's power.
+
+### Choosing a Visualization Strategy
+
+Because the leaderboard is intended to communicate actual relative 
+power rather than logarithmic magnitude, I chose linear scaling.
+
+The implementation performs arithmetic using BigInt before converting 
+the resulting percentage into a Number suitable for rendering.
+
+```ts
+export function calculateRelativePowerPercentage(
+  current: bigint,
+  max: bigint
+): number {
+  if (current <= 0n || max <= 0n) return 0
+
+  return Number((current * 10000n) / max) / 100
+}
+```
+
+Multiplying by 10,000 before performing integer division preserves 
+two decimal places of percentage precision without converting the 
+original power levels into floating-point numbers.
+
+One trade-off of linear scaling is that exceptionally weak 
+transformations may produce percentages too small to represent 
+at the chosen precision. These values may be truncated to zero, 
+although their original Ki values remain visible.
+
+This approach prioritizes proportional accuracy over visual prominence, 
+ensuring that the leaderboard communicates meaningful differences 
+between transformation power levels.
 
 </CaseStudySection>
+
+
+
+<CaseStudySection
+  id="interactive-transformation-profiles"
+  title="Interactive Transformation Profiles"
+  date="Updated December 7, 2026"
+>
+
+While the leaderboard provides an overview of transformation rankings, 
+users can also select individual transformations to explore their 
+character artwork in greater detail
+
+```tsx
+<Dialog.Trigger asChild>
+  <button
+    type="button"
+    aria-label={`View ${transformation.name} details`}
+    className="absolute inset-0 z-20 cursor-pointer rounded-lg
+      focus-visible:outline-2 focus-visible:outline-offset-2
+      focus-visible:outline-transformation-gold"
+  />
+</Dialog.Trigger>
+```
+
+The dialog receives the normalized power level and calculated percentage 
+from the transformation card, avoiding duplicate calculations and 
+maintaining a consistent numerical reference across both views.
+
+<figure className="my-8">
+  <img
+    src="/case-study/dragonball-z-content/transformation-dialog.png"
+    alt="Transformation dialog demonstrating the artwork of gogeta"
+    className="w-full h-auto rounded-lg"
+    loading="lazy"
+  />
+  <figcaption className="mt-3 text-center text-sm">
+    Gogeta powerful version displayed inside a dialog
+  </figcaption>
+</figure>
+
+</CaseStudySection>
+
 
 <CaseStudySection
   id="arena"
