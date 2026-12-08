@@ -409,60 +409,136 @@ maintaining a consistent numerical reference across both views.
 </CaseStudySection>
 
 
+
 <CaseStudySection
-  id="arena"
-  title="Dragon Ball Arena"
-  date="Updated September 27, 2026"
+  id="battle-lifecycle"
+  title="Modeling the Battle Lifecycle"
+  date="Updated December 8, 2026"
 >
-The Arena combines several pieces of the application into a single interactive workflow. Users select two fighters, start a battle, move through a countdown and 
-comparison sequence, receive a winner, and can reset the Arena for another matchup.
 
-The first version managed those interactions with separate useState values. That worked while the feature was small, but the states weren't actually independent. 
-Starting a battle depended on both fighter slots being filled, selecting a winner changed the battle phase, and resetting needed to return several related values to their 
-initial state at the same time.
+The Arena combines several pieces of the application into a single 
+interactive workflow. Users select two fighters, start a battle, 
+move through a countdown and comparison sequence, receive a winner, 
+and can reset the Arena for another matchup.
 
-As those relationships grew, I moved the Arena state into a reducer and represented the workflow through explicit actions.
+Unlike the character and transformation pages, the Arena's behavior 
+depends on the current state of the simulation. The application needs 
+to track which fighters are participating, which fighter slot the user 
+is interacting with, the current stage of the battle, and whether an 
+outcome has been determined.
 
-```ts 
+These relationships establish the foundation of the Arena's state model.
 
-type DragonBallArenaPhase =
+```ts
+export interface DragonBallArenaState {
+  leftSideCharacter: Character | null
+  rightSideCharacter: Character | null
+  activeSlot: 'left' | 'right' | null
+  phase: DragonBallArenaPhase
+  winner: 'left' | 'right' | null
+  isUpset: boolean | null
+}
+```
+
+Nullable values distinguish information that has not yet been established 
+from information that represents a completed interaction. For example, 
+a null upset value indicates that a battle outcome has not been 
+determined, while false represents a completed battle that did not 
+result in an upset.
+
+The winner is represented by a reference to the corresponding fighter 
+slot rather than duplicating character data within the state.
+
+### Defining the Battle Phases
+
+The battle lifecycle is represented through a finite set of phases.
+
+```ts
+export type DragonBallArenaPhase =
   | 'selecting_characters'
   | 'characters_ready'
   | 'comparing_characters'
   | 'picking_winner'
+```
 
+Each phase represents a distinct stage of the simulation. Selecting 
+fighters, preparing a battle, comparing power levels, and presenting 
+the outcome introduce different interaction and presentation requirements.
+
+Representing these stages explicitly provides a consistent reference 
+for determining how the interface should behave throughout the battle.
+
+### Modeling Arena Events
+
+In addition to representing the current state, the application needs 
+to define the events that can modify it.
+
+```ts
 type DragonBallArenaAction =
   | { type: 'SET_ACTIVE_SLOT'; slot: 'left' | 'right' | null }
-  | { type: 'SELECT_CHARACTER';  character: Character | null }
+  | { type: 'SELECT_CHARACTER'; character: Character | null }
   | { type: 'SWAP_CHARACTERS' }
-  | { type: 'START_BATTLE'}
+  | { type: 'START_BATTLE' }
   | { type: 'PICK_WINNER'; luck: number }
   | { type: 'RESET_ARENA' }
 ```
 
-This made state changes describe events in the Arena rather than individual variable updates. START_BATTLE moves the interface into its comparison phase, 
-PICK_WINNER records the result and advances the workflow, while RESET_ARENA restores the related battle state together.
+These events represent both direct user interactions and operations 
+that advance the simulation. Fighter selection and swapping originate 
+from user interactions, while determining a winner occurs as part 
+of the battle sequence.
 
-I wrapped the reducer in a useDragonBallArena hook that exposes operations such as selectCharacter, startBattle, and resetArena. 
-Components interact with those operations instead of managing the reducer directly, keeping the Arena's state transitions and the UI that consumes them separate.
-
+Together, the state, phases, and events establish an explicit model 
+of the Arena's behavior and provide a foundation for coordinating 
+the battle lifecycle.
 
 </CaseStudySection>
 
+
+
 <CaseStudySection
-  id="coordinating fight"
-  title="Coordinating a fight"
-  date="Updated September 27, 2026"
+  id="coordinating-battle-sequence"
+  title="Coordinating the Battle Sequence"
+  date="Updated December 8, 2026"
 >
 
+Starting a battle isn't a single state change. Once both fighters 
+are selected, the Arena enters a five-second comparison sequence 
+before determining and presenting the battle outcome.
 
-Starting a battle isn't a single state change. Once both fighters are selected, the Arena moves into its comparison phase, displays a five-second countdown, and only 
-selects a winner after that sequence finishes. The UI needs to update every second without moving the timing logic into the Arena reducer.
+Unlike fighter selection, which responds directly to user interactions, 
+battle progression depends on timed events. The application needs to 
+update the visible countdown, determine when the comparison sequence 
+has completed, and initiate the next stage of the simulation.
 
-I separated that responsibility into a useBattleCoordinator hook. The coordinator doesn't determine which characters are fighting or who wins. 
-Instead, it controls when the existing Arena operations happen: onStartBattle begins the comparison phase, while onPickWinner is called once the countdown reaches zero.
+### Separating Timing from Battle Logic
 
-```ts 
+I separated the timing mechanism from the Arena's state model by 
+introducing a battle coordinator.
+
+The coordinator does not require knowledge of the participating 
+fighters, their power levels, or the logic used to determine a 
+winner. Instead, it receives the operations necessary to initiate 
+and complete the battle sequence.
+
+```ts
+interface UseBattleCoordinatorProps {
+  onStartBattle: () => void
+  onPickWinner: () => void
+}
+```
+
+This separation allows the timing mechanism and the battle logic 
+to evolve independently.
+
+The countdown advances at one-second intervals, updating the visible 
+countdown until the comparison sequence reaches its completion.
+
+```ts
+function finishBattle() {
+  clearCountdown()
+  onPickWinner()
+}
 
 function handleTimer() {
   tickerRef.current -= 1
@@ -472,7 +548,19 @@ function handleTimer() {
     finishBattle()
   }
 }
+```
 
+### Managing the Timer Lifecycle
+
+Introducing scheduled operations also introduces the possibility 
+of overlapping intervals or callbacks continuing to execute after 
+the simulation has been reset.
+
+To prevent previous countdowns from interfering with subsequent 
+battles, the coordinator clears any existing interval before 
+scheduling a new one.
+
+```ts
 function startFight() {
   tickerRef.current = 5
   setCountDown(5)
@@ -484,33 +572,32 @@ function startFight() {
 
   countdownInterval.current = setInterval(handleTimer, 1000)
 }
-
 ```
 
-The visible countdown is stored in state because each tick needs to update the interface, while refs hold the mutable timer values that need to persist between
- renders without triggering additional renders. The interval is also cleared when a fight finishes, resets, or the consuming component unmounts so an old timer can't 
- continue changing a later battle.
+The interval is also cleared when the battle concludes, when the 
+simulation is reset, or when the consuming component unmounts.
 
-This keeps the responsibilities separate: the Arena reducer controls what state the battle is in, while the coordinator controls when the battle moves forward.
+This keeps the lifecycle of the timing mechanism aligned with the 
+lifecycle of the battle itself, preventing scheduled operations 
+from continuing beyond their intended scope.
 
 </CaseStudySection>
 
+
+
 <CaseStudySection
-  id="deciding the winner"
-  title="Balancing power and randomness"
-  date="Updated September 27, 2026"
+  id="balancing-power-and-randomness"
+  title="Balancing Power and Randomness"
+  date="Updated December 8, 2026"
 >
 
-The Arena wasn't intended to be a power-level calculator where the strongest character automatically wins. If every matchup produced the same result, 
-there would be little reason to replay a battle once the outcome was known. Making every fight completely random created the opposite problem: 
-a character separated from their opponent by several orders of magnitude shouldn't have the same chance of winning as an evenly matched fighter.
+The Arena wasn't intended to be a power-level calculator where the strongest character automatically wins. If every matchup produced the same result, there would be little reason to replay a battle once the outcome was known. Making every fight completely random created the opposite problem: a character separated from their opponent by several orders of magnitude shouldn't have the same chance of winning as an evenly matched fighter.
 
-I wanted power to establish the advantage without completely determining the outcome. To do that, I compare the fighters using their logarithmic power values and calculate how 
-close the weaker fighter is to the stronger one. That closeness determines the opportunity for an upset, so closely matched fighters create more uncertainty while large power gaps 
-make an upset increasingly unlikely.
+I wanted power to establish the advantage without completely determining the outcome. To accomplish this, I compare the fighters using their logarithmic power values. This compresses extreme numerical differences while preserving the relative ordering of their power levels.
+
+The initial implementation used the ratio between these logarithmic values to determine the probability of a weaker fighter winning. Closely matched fighters introduce greater uncertainty, while larger power differences make a victory by the weaker fighter increasingly unlikely.
 
 ```ts
-
 export function decideWinner(left: bigint, right: bigint, luck: number): { winner: 'left' | 'right'; isUpset: boolean } {
   const strongerIsLeft = left > right
   const [strong, weak] = strongerIsLeft ? [left, right] : [right, left]
@@ -526,39 +613,184 @@ export function decideWinner(left: bigint, right: bigint, luck: number): { winne
      : (strongerIsLeft ? 'left' : 'right')
    return { winner, isUpset }
 }
-
-```
-The effect becomes clearer when comparing two different matchups. Against Mr. Satan at 5,000 Ki, Goku at 90 Septillion is overwhelmingly favored:
-
-```ts 
-
-log10(90 Septillion) ≈ 28.95
-log10(5,000)         ≈ 3.70
-
-closeness = 3.70 / 28.95 ≈ 0.128
-upset chance = 0.128 × 0.4 ≈ 5.1%
-
 ```
 
-Mr. Satan therefore has only about a 5% upset chance, while Goku wins roughly 95% of battles.
+The effect becomes clearer when comparing two different matchups. Against Mr. Satan at 5,000 Ki, Goku at 90 septillion is overwhelmingly favored:
 
-A much closer matchup produces a very different result. Against Frieza at 52.71 Septillion:
+```ts
+log10(90 Septillion) ≈ 25.9542
+log10(5,000)         ≈ 3.6990
 
-
-```ts 
-
-log10(90 Septillion)    ≈ 28.95
-log10(52.71 Septillion) ≈ 28.72
-
-closeness = 28.72 / 28.95 ≈ 0.992
-upset chance = 0.992 × 0.4 ≈ 39.7%
-
+closeness = 3.6990 / 25.9542 ≈ 0.1425
+win probability = 0.1425 × 0.4 ≈ 5.70%
 ```
 
-Because the fighters are much closer in power, Frieza has roughly a 40% opportunity to produce an upset. Goku still holds the advantage, but the result is far less predictable.
+Assuming uniformly distributed randomness, Mr. Satan has approximately a 5.70% chance of winning, while Goku wins approximately 94.30% of battles.
 
-Power determines the advantage, while randomness introduces uncertainty in proportion to the matchup. This keeps extreme mismatches heavily weighted toward the stronger 
-fighter without making closely matched battles predetermined.
+A much closer matchup produces a different probability distribution. Against Frieza at 52.71 septillion:
 
+```ts
+log10(90 Septillion)    ≈ 25.9542
+log10(52.71 Septillion) ≈ 25.7219
+
+closeness = 25.7219 / 25.9542 ≈ 0.9911
+win probability = 0.9911 × 0.4 ≈ 39.64%
+```
+
+Because the fighters are much closer in power, Frieza has approximately a 39.64% chance of winning. Goku still holds the advantage, but the result is considerably less predictable.
+
+The logarithmic comparison intentionally compresses power differences to preserve replayability rather than strictly reflect the numerical ratio between fighters.
+
+Power establishes the advantage, while randomness introduces uncertainty. This keeps extreme mismatches heavily weighted toward the stronger fighter without making closely matched battles predetermined.
+
+</CaseStudySection>
+
+
+<CaseStudySection
+  title="Refining Battle Upsets"
+  id="refining-battle-upsets"
+  date="Updated December 8, 2026"
+>
+
+The original implementation successfully introduced uncertainty into 
+the battle simulation without removing the advantage established by 
+power. However, it classified every victory by a weaker fighter as 
+an upset, regardless of how closely matched the fighters were.
+
+While this was consistent with the original battle logic, it did 
+not always represent a meaningful competitive outcome.
+
+Consider a matchup between Gohan at 40 septillion and Trunks at 
+37.40 septillion. Although Gohan holds a numerical advantage, 
+Trunks possesses 93.5% of Gohan's power. A victory by Trunks 
+should be considered a competitive outcome rather than an upset.
+
+I wanted the upset classification to represent a fighter overcoming 
+a significant power disadvantage, rather than simply defeating 
+a stronger opponent.
+
+To accomplish this, I separated winner determination from upset 
+classification while preserving the existing probability model.
+
+```ts
+const weakerFighterWon = luck < closeness * 0.4
+
+const winner = weakerFighterWon
+  ? (strongerIsLeft ? 'right' : 'left')
+  : (strongerIsLeft ? 'left' : 'right')
+
+const qualifiesForUpset = strong >= weak * 2n
+const isUpset = weakerFighterWon && qualifiesForUpset
+```
+
+A weaker fighter's victory now qualifies as an upset only when 
+their opponent possesses at least twice their power level. 
+This threshold is evaluated using the original BigInt values, 
+preserving the exact numerical relationship between the fighters.
+
+The updated implementation also accounts for matchups where 
+both fighters possess identical power levels.
+
+```ts
+if (left === right) {
+  return {
+    winner: luck < 0.5 ? 'left' : 'right',
+    isUpset: false,
+  }
+}
+```
+
+Since neither fighter possesses a numerical advantage, both 
+receive an equal probability of winning, and neither outcome 
+is classified as an upset.
+
+These refinements preserve the unpredictability of the original 
+simulation while making the presentation of battle outcomes 
+more representative of the matchup itself.
+
+</CaseStudySection>
+
+
+ <CaseStudySection
+  id="refining-the-character-spotlight"
+  title="Refining the Character Spotlight"
+  date="Updated December 8, 2026"
+>
+
+The homepage was designed to provide an interactive introduction to the application through a rotating character spotlight. Inspired by the scouter from Dragon Ball Z, the experience combined animated character transitions, numerical power level readings, and a progress bar representing relative strength.
+
+### Limitations of the Original Implementation
+
+The original implementation relied on the first four characters returned by the API to populate the spotlight.
+
+```tsx
+const { data, loading, error } = useFetchData<CharacterResponse>(
+  `${BASE_URL}/characters?page=1&limit=4`
+)
+
+const fighters = data?.items ?? []
+const activeFighter = fighters[characterIndex]
+```
+
+Although this approach provided a functional spotlight, it made character selection dependent on the ordering of the API response. There was no explicit control over which characters appeared or the sequence in which they were presented.
+
+Additionally, the original implementation used linear scaling to visualize relative power levels.
+
+```tsx
+const powerLevels = fighters.map(
+  (fighter) => Number(parseKi(fighter.ki))
+)
+
+const scaleMaxPower = Math.max(...powerLevels, 1)
+
+const scanPercentage = Math.min(
+  100,
+  (powerDisplay / scaleMaxPower) * 100
+)
+```
+
+As discussed earlier in the case study, linear scaling can make weaker characters appear visually insignificant when substantial differences in power exist.
+
+</CaseStudySection>
+
+<CaseStudySection
+  id="curating-the-featured-roster"
+  title="Curating the Featured Roster"
+  date="Updated December 8, 2026"
+>
+
+Rather than relying on the ordering of the API response, I wanted to establish a curated roster that showcased recognizable characters from the Dragon Ball Z universe.
+
+However, selecting characters based on recognition rather than numerical strength introduced a visualization challenge. The homepage spotlight emphasizes base power, and the differences between characters can span several orders of magnitude.
+
+| Character | Base Power |
+|---|---:|
+| Goku | 60 million |
+| Vegeta | 54 million |
+| Bulma | 0 |
+| Gogeta | 250 billion |
+| Broly | 7 quadrillion |
+| Jiren | 121 quadrillion |
+
+Using the original linear scaling implementation, Jiren's progress bar would reach 100%, while Goku's would reach approximately 0.0000000496%.
+
+One possible solution was to restrict the featured roster to characters with comparable base power levels. However, this would allow numerical constraints to dictate character selection, potentially excluding iconic characters from the experience.
+
+Unlike the transformations leaderboard, the primary objective of the homepage is not to rank characters by strength. Instead, it is to provide an engaging introduction to the Dragon Ball Z universe.
+
+For this reason, I removed the comparative progress bars and established an explicitly defined roster.
+
+```tsx
+const featuredNames = [
+  'goku',
+  'vegeta',
+  'bulma',
+  'gogeta',
+  'broly',
+  'jiren',
+] as const
+```
+
+This configuration establishes control over both character selection and presentation order, allowing the spotlight to showcase characters regardless of their relative strength.
 
 </CaseStudySection>
